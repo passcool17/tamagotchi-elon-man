@@ -8,7 +8,7 @@ export const PREFS_KEY = 'tem.prefs.v2';
 export const LEGACY_SAVE_KEY = 'tem.save.v1';
 export const LEGACY_PREFS_KEY = 'tem.prefs.v1';
 
-export const DEFAULT_PREFS = { muted: false, voice: true, brain: { mode: 'demo', url: '' } };
+export const DEFAULT_PREFS = { muted: false, voice: true, brain: { mode: 'demo', url: '' }, presence: { timeoutMs: 60_000 } };
 
 export function safeStorage() {
   try {
@@ -50,7 +50,9 @@ export function loadPrefs(storage) {
   const brain = { ...DEFAULT_PREFS.brain, ...(src.brain && typeof src.brain === 'object' ? src.brain : {}) };
   if (brain.mode !== 'gateway') brain.mode = 'demo';
   if (typeof brain.url !== 'string') brain.url = '';
-  return { muted: !!src.muted, voice: src.voice !== false, brain };
+  const pm = Number(src.presence && src.presence.timeoutMs);
+  const presence = { timeoutMs: Number.isFinite(pm) ? Math.min(3_600_000, Math.max(5_000, Math.round(pm))) : DEFAULT_PREFS.presence.timeoutMs };
+  return { muted: !!src.muted, voice: src.voice !== false, brain, presence };
 }
 
 export function savePrefs(storage, prefs) {

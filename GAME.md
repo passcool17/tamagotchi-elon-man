@@ -1,4 +1,4 @@
-# GAME.md — Tamagotchi Elon Man 2.2
+# GAME.md — Tamagotchi Elon Man 2.3
 
 ## Concept
 Un animal virtuel façon Tamagotchi, mais c'est Elon Man, le petit robot de bureau.
@@ -95,6 +95,18 @@ Réveil = s'étire vers le haut puis regarde autour, refus = petit « non », to
 regards au hasard (jusqu'à ±90° s'il s'ennuie). Au repos, la pose dépend de l'humeur (tête basse si triste ou fatigué).
 Proportions : celles du CAD d'origine (aucune tête agrandie).
 
+## Présence et veille (v2.3, `src/presence.js`)
+Simulation du plan réel : radar LD2410C → ESP32-S3 → réveil du mini PC en USB HID.
+- États : `present` (radar actif), `counting` (personne, compte à rebours), `standby` (veille). Événements : `leave`, `arrive`, `sleep`, `wake`.
+- Contrôles : le bouton à droite sous les barres (« Je sors de la pièce » / « J'entre dans la pièce ») ; la pastille RADAR (touche = change le délai : 15 s, 30 s, 60 s, 3 min, 10 min, 60 s par défaut).
+- En veille : visage `sleeping` (yeux fermés), OLED atténués à ~28 %, voile sombre, tête au repos, boutons de soins désactivés (message « Zzz… personne dans la pièce »), **aucune voix** et pas de bip de sommeil.
+- Au réveil (`wake`) : bip de réveil, geste `wake`, voix `salut` via l'événement `radar` (qui ignore la limite « une fois par session » et le délai de 12 h, mais respecte muet et voix coupée).
+- Indépendant de `state.sleeping` (le sommeil du jeu). La veille n'est pas sauvegardée, seul le délai l'est.
+- Hooks de test : `__tem.presence()`, `leaveRoom()`, `enterRoom()`, `setDelay(ms)`, `standby()`, `dim()`, `speakerLevel()`.
+
+## Haut-parleur du corps (v2.3, `src/ui/robot.js`)
+Grille ronde de 46 mm (anneaux de trous 1 + 6 + 12 + 18) sur le corps, à 40 mm du bas, sous les chevrons. Matériel prévu : MAX98357A + haut-parleur 3 W. **Pas dans le CAD print-v2 : position et diamètre inventés.** Animation : pendant une voix ou une réplique, les trous s'allument du centre vers l'extérieur et trois anneaux sortent de la grille. Les répliques du cerveau n'ont toujours pas de voix enregistrée : la grille pulse pendant la bulle, comme la bouche.
+
 ## Cerveau (`src/brain/`)
 - **Démo** (par défaut) : `demo.js`, règles par mots-clés en français québécois (salut, ça va, blague, faim, tourne la tête, dodo, jouer, qui es-tu,
   compliments, propreté, oui / non, questions). « Ça va ? » répond selon les jauges. Chaque réponse donne une humeur d'écran et un geste.
@@ -155,11 +167,14 @@ Mise en page 720x1600 (ratio 9:20 comme le S20 FE).
 | Robot dessiné, visages OLED, icônes | faits par code pour ce jeu | MIT |
 
 ## Tests
-`npm test` : 77 tests Node : dimensions print-v2 et échelle unique, plaque de visage (découpes dans la zone active avec marge, parois imprimables, masque du sourire, bouche jamais allumée hors de la fente), logique, stockage + migration v1 → v2, voix (14 répliques, délais, priorité), OLED (géométrie 128x64, toutes les humeurs,
+`npm test` : 90 tests Node : dimensions print-v2 et échelle unique, plaque de visage (découpes dans la zone active avec marge, parois imprimables, masque du sourire, bouche jamais allumée hors de la fente), logique, stockage + migration v1 → v2, voix (14 répliques, délais, priorité), OLED (géométrie 128x64, toutes les humeurs,
 clignement, export SSD1306 avec rotation), servos (bornes, vitesse, sans dépassement, mixage des tiges, tous les gestes), cerveau démo,
 passerelle (fetch simulé : succès, délai, erreur réseau, HTTP 500, JSON invalide, URL refusée), service worker (ne supprime jamais les caches des prototypes v1 et v2).
 
 ## Limites connues
+- v2.3 : le radar est un bouton, pas un capteur. L'écran de la veille est dessiné, pas testé sur le vrai ESP32. Le haut-parleur est inventé (pas de grille dans le CAD).
+- v2.3 : en paysage, le jeu est une bande verticale au centre (Scale.FIT) : la ligne RADAR est très petite, à peine lisible, et les boutons sont minuscules. Pas de mise en page paysage dédiée.
+- v2.3 : la ligne RADAR est coincée entre les barres et la tête (peu de place) ; la tête penchée peut la frôler.
 - Pas de vrai test sur un S20 FE physique : vérifié en Chrome sans écran (émulation 412x915).
 - Le pan est un faux 3D (plaque écrasée et décalée), pas une vraie rotation 3D.
 - Les palonniers sont dessinés avec un angle doublé pour la lisibilité.

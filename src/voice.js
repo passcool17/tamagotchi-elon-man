@@ -30,7 +30,7 @@ export const VOICE_TEXT = {
 export const VOICE_FILE = (id) => `assets/voix/${id}.mp3`;
 
 // Events the scene can send. 'tick' = periodic mood check. 'headtap' = touch on the robot.
-export const VOICE_EVENTS = ['open', 'feed', 'play', 'sleep', 'wake', 'clean', 'headtap', 'tick'];
+export const VOICE_EVENTS = ['open', 'feed', 'play', 'sleep', 'wake', 'clean', 'headtap', 'tick', 'radar'];
 
 const HOUR = 3_600_000;
 
@@ -75,6 +75,7 @@ const isCritical = (s, k) => s[k] < CONFIG.critical;
 function pick(event, state, mem, now) {
   switch (event) {
     case 'open': return mem.greeted ? null : 'salut';
+    case 'radar': return 'salut'; // v2.3: the radar saw somebody walk in → greet again (no once-per-session limit)
     case 'feed': return 'content_mange';
     case 'play': return 'jouer';
     case 'clean': return 'propre';
@@ -98,12 +99,13 @@ function pick(event, state, mem, now) {
   }
 }
 
-function allowed(id, mem, now, force) {
+function allowed(id, mem, now, force, event) {
   if (force) return true;
-  if (id === 'salut' && mem.greeted) return false;
+  const radar = event === 'radar';
+  if (id === 'salut' && mem.greeted && !radar) return false;
   if (now < mem.busyUntil) return false;
-  if (now - mem.lastGlobalAt < VOICE_CONFIG.globalMs) return false;
-  if (now - (mem.lastAt[id] ?? -1e15) < lineCd(id)) return false;
+  if (now - mem.lastGlobalAt < (radar ? 1500 : VOICE_CONFIG.globalMs)) return false;
+  if (!radar && now - (mem.lastAt[id] ?? -1e15) < lineCd(id)) return false;
   return true;
 }
 
@@ -129,7 +131,7 @@ export function consider({
   if (muted || !voice) return { id: null, text: null, mem: next };
 
   const id = pick(event, state, next, now);
-  if (!id || !VOICE_TEXT[id] || !allowed(id, next, now, force)) return { id: null, text: null, mem: next };
+  if (!id || !VOICE_TEXT[id] || !allowed(id, next, now, force, event)) return { id: null, text: null, mem: next };
 
   next.lastGlobalAt = now;
   next.lastAt[id] = now;

@@ -20,9 +20,14 @@ export const DIMS = {
   hub: { d: 40, h: 6 }, deck: { d: 80, h: 5, z: 228 }, column: { d: 16 },
   sg90: { w: 12.4, h: 22.8, x: 21 },
   chevrons: { w: 70, th: 9, drop: 22, at: [0.72, 0.56] },
+  // v2.3: planned speaker (MAX98357A + 3 W) in the BODY, below the chevrons. Not in the print-v2 CAD yet.
+  speaker: { d: 46, zFromBodyBottom: 40 },
 };
 export const heightMM = () => DIMS.headCentreZ + DIMS.head.h / 2;       // 338.6
 export const headBottomZ = () => DIMS.headCentreZ - DIMS.head.cut;       // 256.6
+
+// grille holes: [radius as a fraction of the grille radius, count]; 0 = centre hole
+export const GRILLE_RINGS = [[0, 1], [0.3, 6], [0.58, 12], [0.84, 18]];
 
 const MM = 2.15;          // 1 mm → 2.15 game px: 338.6 mm fits between the HUD and the buttons
 const FLOOR = 1150;       // desk line (game px)
@@ -42,6 +47,7 @@ function layout() {
     bodyTop, bodyH: D.body.h * mm, bodyWTop: D.body.wTop * mm, bodyWBottom: D.body.wBottom * mm, bodyR: D.body.r * mm,
     baseY: Y(D.base.h / 2), baseW: D.base.w * mm, baseH: D.base.h * mm, baseR: D.base.r * mm,
     deckY: Y(D.deck.z + D.deck.h / 2),
+    speakerY: Y(D.base.h + D.speaker.zFromBodyBottom), speakerR: (D.speaker.d / 2) * mm,
     grid: 2,
   };
 }
@@ -116,6 +122,22 @@ export function buildRobotTextures(scene) {
       chev(cy, 'rgba(80,10,6,0.45)', 1.5 * Q);   // 1.2 mm channel shadow
       chev(cy, C.orange);
     }
+    // speaker grille (v2.3): recessed disc with concentric rings of holes, below the chevrons
+    {
+      const gy = H - D.speaker.zFromBodyBottom * MM * Q, gr = (D.speaker.d / 2) * MM * Q;
+      const rg = ctx.createRadialGradient(mid, gy - gr * 0.3, gr * 0.1, mid, gy, gr * 1.15);
+      rg.addColorStop(0, '#2a2c31'); rg.addColorStop(1, '#0b0c0e');
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(mid, gy + 2 * Q, gr + 3 * Q, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,200,190,0.20)'; ctx.beginPath(); ctx.arc(mid, gy - 1 * Q, gr + 3.5 * Q, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(mid, gy, gr + 2 * Q, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#050607';
+      for (const [rr, n] of GRILLE_RINGS) {
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + (rr % 2) * 0.2;
+          ctx.beginPath(); ctx.arc(mid + Math.cos(a) * rr * gr, gy + Math.sin(a) * rr * gr, 1.15 * MM * Q, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
     ctx.restore();
     add('rb-body', cv);
   }
@@ -188,6 +210,7 @@ export function createRobot(scene, oled) {
   scene.add.image(cx, R.baseY, 'rb-base').setDisplaySize(R.baseW, R.baseH).setDepth(2);
   scene.add.image(cx, R.bodyTop + R.bodyH / 2 + 5, 'rb-body').setDisplaySize(R.bodyWTop + 40, R.bodyH + 10).setDepth(3);
   const neck = scene.add.graphics().setDepth(4);
+  const speaker = scene.add.graphics().setDepth(3.5);
   const head = scene.add.container(cx, R.pivotY).setDepth(5);
   const under = scene.add.graphics();
   const shell = scene.add.image(0, 0, 'rb-head');
@@ -209,6 +232,29 @@ export function createRobot(scene, oled) {
     }
     ctx.drawImage(R.plateCanvas, 0, 0);
     scene.textures.get('rb-face').refresh();
+  };
+
+  // Speaker pulse: `level` 0..1 while a voice line or a reply plays (0 = silent: the grille just sits there).
+  // Holes light up cyan from the centre outwards and three soft rings travel out of the grille.
+  robot.drawSpeaker = (level, time) => {
+    speaker.clear();
+    if (level <= 0.01) return;
+    const gr = R.speakerR, y = R.speakerY;
+    speaker.fillStyle(0x62d6ff, 0.10 + 0.14 * level); speaker.fillCircle(cx, y, gr * (1.05 + 0.1 * level));
+    for (const [rr, n] of GRILLE_RINGS) {
+      const lit = Math.max(0, Math.min(1, level * 1.6 - rr * 0.9 + 0.25 * Math.sin(time / 90 + rr * 6)));
+      if (lit < 0.05) continue;
+      speaker.fillStyle(0x9fe8ff, 0.25 + 0.65 * lit);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + (rr * 10 % 2) * 0.2;
+        speaker.fillCircle(cx + Math.cos(a) * rr * gr, y + Math.sin(a) * rr * gr, 1.25 * mm);
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      const ph = ((time / 900) + k / 3) % 1;
+      speaker.lineStyle(3, 0x62d6ff, (1 - ph) * 0.45 * level);
+      speaker.strokeCircle(cx, y, gr * (1.1 + ph * 0.9));
+    }
   };
 
   robot.update = (pose = robot.pose) => {

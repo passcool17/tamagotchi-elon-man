@@ -13,6 +13,8 @@ import { loadPet, savePet, loadPrefs, savePrefs } from '../storage.js';
 import { createAudio } from '../audio.js';
 import { consider, createVoiceMemory, VOICE_IDS } from '../voice.js';
 import { buildIcons, ICON_PX } from '../ui/icons.js';
+import { createPresence, radarOut, step as presenceStep, setTimeoutMs, nextTimeoutMs, remainingMs, statusOf, fmtDuration } from '../presence.js';
+import { t } from '../strings.js';
 import { buildRobotTextures, createOledTextures, createRobot, ROBOT } from '../ui/robot.js';
 
 const W = 720, H = 1600;
@@ -53,6 +55,9 @@ export class GameScene extends Phaser.Scene {
     this.prefs = loadPrefs(this.storage);
     this.audio = createAudio({ muted: this.prefs.muted, voice: this.prefs.voice !== false });
     this.voiceMem = createVoiceMemory();
+    this.presence = createPresence(Date.now(), { timeoutMs: this.prefs.presence.timeoutMs });
+    this.dim = 0;      // 0..1, how far the OLEDs have dimmed for standby
+    this.spk = 0;      // 0..1, body speaker level (pulse)
     this.captionUntil = 0;
     const info = {};
     this.state = loadPet(this.storage, Date.now(), info);
@@ -88,7 +93,9 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
     this.buildButtons();
     this.buildMessage();
+    this.buildPresence();
     this.buildFooter();
+    this.zzz = this.add.text(ROBOT.cx + 150, ROBOT.headTop + 30, 'z z Z', { fontFamily: FONT_PX, fontSize: '30px', color: '#62d6ff' }).setDepth(30).setAlpha(0);
     this.sleepVeil = this.add.rectangle(W / 2, H / 2, W, H, 0x02030a, 1).setDepth(20).setAlpha(0);
     this.veilTarget = 0;
     this.bringHudAboveVeil();
@@ -96,7 +103,7 @@ export class GameScene extends Phaser.Scene {
     // Tap the robot: the pan servo turns the head toward the finger. Costs nothing.
     this.input.on('pointerdown', (p) => {
       this.onUnlock();
-      if (p.y > ROBOT.headTop && p.y < ROBOT.baseY + 40 && p.x > 90 && p.x < 630) {
+      if (!this.presence.standby && p.y > ROBOT.headTop && p.y < ROBOT.baseY + 40 && p.x > 90 && p.x < 630) {
         this.glance(p.x < W / 2 ? -1 : 1, 900);
         this.audio.play('look');
         this.tryVoice('headtap');
@@ -144,6 +151,14 @@ export class GameScene extends Phaser.Scene {
       muted: () => this.prefs.muted,
       voiceOn: () => this.prefs.voice !== false,
       ctxState: () => this.audio.ctxState(),
+      // v2.3 presence / speaker (test hooks; the radar is simulated by the buttons)
+      presence: () => ({ ...this.presence, status: statusOf(this.presence), remainingMs: remainingMs(this.presence, Date.now()) }),
+      leaveRoom: () => this.radar(false),
+      enterRoom: () => this.radar(true),
+      setDelay: (ms) => this.setDelay(ms),
+      standby: () => this.presence.standby,
+      dim: () => this.dim,
+      speakerLevel: () => this.spk,
     };
 
     this.simulate(true);
@@ -151,6 +166,97 @@ export class GameScene extends Phaser.Scene {
     this.refreshButtons(true);
     this.refreshMode();
     if (this.migrated) this.say('Sauvegarde v1 récupérée!', 2600);
+  }
+
+  // ---------- presence (simulated LD2410C radar → ESP32-S3; logic in presence.js) ----------
+  radar(level) {
+    const r = radarOut(this.presence, level, Date.now());
+    this.presence = r.state;
+    this.onPresenceEvents(r.events);
+    return r.events;
+  }
+
+  setDelay(ms) {
+    this.presence = setTimeoutMs(this.presence, ms);
+    this.prefs.presence = { timeoutMs: this.presence.timeoutMs };
+    savePrefs(this.storage, this.prefs);
+    this.say(t('msgDelay', { d: fmtDuration(this.presence.timeoutMs) }), 1800);
+    this.audio.play('look');
+  }
+
+  onPresenceEvents(events) {
+    for (const ev of events) {
+      if (ev === 'leave') this.say(t('msgLeft'), 2400);
+      else if (ev === 'arrive') { this.say(t('msgArrive'), 2400); this.glance(1, 600); }
+      else if (ev === 'sleep') { this.say(t('msgStandby'), 3200); this.activity = null; this.motion.gesture('sleep'); this.hideCaption(); this.captionUntil = 0; }
+      else if (ev === 'wake') {
+        this.audio.play('wake');
+        this.wakeStretch();
+        this.say(t('msgWake'), 2600);
+        this.tryVoice('radar');
+        this.tweens.add({ targets: this.presUI.btn, scale: { from: 1.08, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+      }
+    }
+    this.refreshButtons();
+  }
+
+  buildPresence() {
+    const d = 30, y = 372, h = 58, pw = 336, bx = 390, bw = 290;
+    const mono = { fontFamily: FONT_MONO, color: '#62d6ff' };
+    const pillG = this.add.graphics().setDepth(d);
+    const l1 = this.add.text(104, y + 8, '', { ...mono, fontSize: '20px', fontStyle: '600' }).setDepth(d);
+    const l2 = this.add.text(104, y + 33, '', { ...mono, fontSize: '15px', color: '#7d858d' }).setDepth(d);
+    const btnC = this.add.container(bx + bw / 2, y + h / 2).setDepth(d);
+    const btnG = this.add.graphics();
+    const label = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '23px', fontStyle: '600', color: COL.text }).setOrigin(0.5);
+    btnC.add([btnG, label]);
+    const pillZone = this.add.rectangle(40 + pw / 2, y + h / 2, pw, h, 0xffffff, 0).setDepth(d + 1).setInteractive({ useHandCursor: true });
+    const btnZone = this.add.rectangle(bx + bw / 2, y + h / 2, bw, h, 0xffffff, 0).setDepth(d + 1).setInteractive({ useHandCursor: true });
+    this.presUI = { y, h, pw, bx, bw, pillG, l1, l2, btn: btnC, btnG, label, pressed: false, key: '' };
+    pillZone.on('pointerup', () => { this.onUnlock(); this.setDelay(nextTimeoutMs(this.presence.timeoutMs)); });
+    btnZone.on('pointerdown', () => { this.presUI.pressed = true; this.onUnlock(); });
+    btnZone.on('pointerout', () => { this.presUI.pressed = false; });
+    btnZone.on('pointerup', () => {
+      if (!this.presUI.pressed) return;
+      this.presUI.pressed = false;
+      this.radar(!this.presence.present);     // present → I leave (countdown starts); absent → I walk in (radar trigger)
+    });
+  }
+
+  drawPresence(time) {
+    const u = this.presUI, p = this.presence, st = statusOf(p), now = Date.now();
+    const rem = remainingMs(p, now);
+    const dly = fmtDuration(p.timeoutMs);
+    const line1 = p.present ? t('radarPresent') : t('radarNone');
+    const line2 = st === 'counting' ? t('lineCountdown', { s: fmtDuration(rem), d: dly }) : st === 'standby' ? t('lineStandby', { d: dly }) : t('lineDelay', { d: dly });
+    const btnText = p.present ? t('btnLeave') : t('btnEnter');
+    const key = `${line1}|${line2}|${btnText}`;
+    if (key !== u.key) {
+      u.key = key; u.l1.setText(line1); u.l2.setText(line2); u.label.setText(btnText);
+      u.label.setScale(Math.min(1, (u.bw - 26) / u.label.width));
+      u.l2.setScale(Math.min(1, (u.pw - 72) / u.l2.width));
+    }
+    const col = st === 'present' ? COL.cyan : st === 'counting' ? COL.gold : 0x5a6f80;
+    const g = u.pillG; g.clear();
+    g.fillStyle(0x000000, 0.4); g.fillRoundedRect(40, u.y + 4, u.pw, u.h, 14);
+    g.fillStyle(COL.panel, 1); g.fillRoundedRect(40, u.y, u.pw, u.h, 14);
+    g.lineStyle(3, COL.line, 1); g.strokeRoundedRect(40, u.y, u.pw, u.h, 14);
+    // radar glyph: dot + two arcs; the arcs sweep while somebody is detected, the dot blinks while counting down
+    const gx = 68, gy = u.y + u.h / 2;
+    const blink = st === 'counting' ? 0.5 + 0.5 * Math.sin(time / 180) : 1;
+    g.fillStyle(col, st === 'standby' ? 0.7 : blink); g.fillCircle(gx - 8, gy, 6);
+    for (let i = 0; i < 2; i++) {
+      const a = st === 'present' ? 0.35 + 0.65 * Math.max(0, Math.sin(time / 260 - i * 1.1)) : st === 'counting' ? 0.5 : 0.25;
+      g.lineStyle(3, col, a); g.beginPath(); g.arc(gx - 8, gy, 13 + i * 9, -0.9, 0.9); g.strokePath();
+    }
+    const bt = u.btnG; bt.clear();
+    const down = u.pressed ? 4 : 0, bw = u.bw, bh = u.h;
+    const accent = !p.present;
+    bt.fillStyle(0x000000, 0.4); bt.fillRoundedRect(-bw / 2, -bh / 2 + 6, bw, bh, 14);
+    bt.fillStyle(u.pressed ? COL.panelHi : accent ? 0x16303d : COL.panel, 1); bt.fillRoundedRect(-bw / 2, -bh / 2 + down, bw, bh, 14);
+    bt.lineStyle(3, accent ? COL.cyan : COL.line, 1); bt.strokeRoundedRect(-bw / 2, -bh / 2 + down, bw, bh, 14);
+    if (accent) { bt.lineStyle(5, COL.cyan, 0.25 + 0.3 * Math.sin(time / 300)); bt.strokeRoundedRect(-bw / 2 - 3, -bh / 2 - 3 + down, bw + 6, bh + 6, 17); }
+    u.label.setY(down);
   }
 
   // ---------- brain ----------
@@ -330,6 +436,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   tryVoice(event, { force = false } = {}) {
+    if (this.presence.standby && event !== 'radar') return null;   // standby: no voice at all
     const now = Date.now();
     const guessed = 2000;
     const r = consider({
@@ -348,7 +455,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   buildFooter() {
-    this.add.text(W / 2, 1500, 'PC17 · v2.2', { fontFamily: FONT_PX, fontSize: '18px', color: '#f2b01e' }).setOrigin(0.5).setDepth(10).setAlpha(0.9);
+    this.add.text(W / 2, 1500, 'PC17 · v2.3', { fontFamily: FONT_PX, fontSize: '18px', color: '#f2b01e' }).setOrigin(0.5).setDepth(10).setAlpha(0.9);
     this.add.text(W / 2, 1538, 'Robot : projet elon-man (MIT)', { fontFamily: FONT_UI, fontSize: '20px', color: COL.dim }).setOrigin(0.5).setDepth(10);
   }
 
@@ -393,9 +500,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   refreshButtons(force = false) {
-    const sleeping = this.state.sleeping;
+    const sleeping = this.state.sleeping, standby = this.presence.standby;
     for (const b of this.buttons) {
-      const enabled = b.def.id === 'sleep' || b.def.id === 'talk' ? true : !sleeping;
+      const enabled = standby ? false : b.def.id === 'sleep' || b.def.id === 'talk' ? true : !sleeping;
       const hint = !sleeping && !!b.def.need && this.state[b.def.need] < CONFIG.low;
       const sleepHint = b.def.id === 'sleep' && !sleeping && (this.state.sleep < CONFIG.low || this.state.energy < CONFIG.low);
       const label = b.def.id === 'sleep' ? (sleeping ? 'Réveiller' : 'Dormir') : b.def.label;
@@ -411,6 +518,7 @@ export class GameScene extends Phaser.Scene {
   currentMood() { return moodOf(this.state); }
 
   doAction(id) {
+    if (this.presence.standby) { this.say(t('standbyHint'), 1800); return; }
     if (id === 'talk') { this.chat.open(); return; }
     const now = Date.now();
     const r = act(this.state, id, now);
@@ -500,13 +608,19 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- frame loop ----------
   update(time) {
+    // presence: the radar timer (events: sleep)
+    const pr = presenceStep(this.presence, Date.now());
+    this.presence = pr.state;
+    if (pr.events.length) this.onPresenceEvents(pr.events);
+    const standby = this.presence.standby;
+
     // simulation + autosave
     if (time - this.lastSim > 1000) this.simulate();
     if (time - this.lastSave > 5000) this.persist();
 
     // idle glances (only when no gesture is playing)
     const mood = this.currentMood();
-    if (!this.state.sleeping && !this.activity && !this.motion.busy() && time > this.nextGlance && time > this.talkUntil) {
+    if (!standby && !this.state.sleeping && !this.activity && !this.motion.busy() && time > this.nextGlance && time > this.talkUntil) {
       const dir = Math.random() < 0.5 ? -1 : 1;
       const far = mood === 'bored' || Math.random() < 0.25;
       const pan = dir * (far ? 85 + Math.random() * 5 : 25 + Math.random() * 30);
@@ -519,26 +633,36 @@ export class GameScene extends Phaser.Scene {
     // servos: step the model, then draw the head/neck from the pose
     const dt = Math.min(100, time - (this.lastStep || time));
     this.lastStep = time;
-    const rest = restPose(this.state.sleeping ? 'sleeping' : mood, time);
+    const rest = restPose(standby || this.state.sleeping ? 'sleeping' : mood, time);
     const pose = this.motion.step(dt, rest);
     this.robot.update(pose);
     this.drawTelemetry(pose);
 
     // face (~20 fps): talking while a reply is shown or a voice line plays
-    const talking = time < this.talkUntil || this.audio.voicePlaying?.();
-    this.faceMood = this.thinking ? 'thinking' : this.activity ? this.activity.mood
+    const talking = !standby && (time < this.talkUntil || this.audio.voicePlaying?.());
+    this.faceMood = standby ? 'sleeping' : this.thinking ? 'thinking' : this.activity ? this.activity.mood
       : talking ? (this.talkMood === 'sleeping' ? 'sleeping' : 'talking') : this.state.sleeping ? 'sleeping' : mood;
     if (time - this.lastFace > 50) {
       this.lastFace = time;
       const talk = talking ? 0.35 + 0.65 * Math.abs(Math.sin(time / 95) * Math.sin(time / 233)) : 0;
+      this.dim += ((standby ? 1 : 0) - this.dim) * 0.12;
+      const k = 1 - 0.72 * this.dim, on = OLED_ON.map((c, i) => Math.round(OLED_OFF[i] + (c - OLED_OFF[i]) * k));
       renderFace({ mood: this.faceMood, t: time, look: { x: pose.pan / 70, y: -pose.nod / 12 }, talk, plate: true }, this.panels);
       for (const k of ['eyeL', 'eyeR', 'mouth']) {
         const o = this.oled[k];
-        toRGBA(this.panels[k], o.img.data, { grid: ROBOT.grid, on: OLED_ON, off: OLED_OFF });
+        toRGBA(this.panels[k], o.img.data, { grid: ROBOT.grid, on, off: OLED_OFF });
         o.ctx.putImageData(o.img, 0, 0);
       }
       this.robot.refreshFace();
     }
+
+    // body speaker: pulses with the voice line / reply, silent otherwise
+    const target = talking ? 0.4 + 0.6 * Math.abs(Math.sin(time / 95) * Math.sin(time / 233) + 0.15 * Math.sin(time / 41)) : 0;
+    this.spk += (Math.min(1, target) - this.spk) * (target > this.spk ? 0.5 : 0.18);
+    this.robot.drawSpeaker(this.spk < 0.02 ? 0 : this.spk, time);
+    this.drawPresence(time);
+    this.zzz.setAlpha(standby ? 0.35 + 0.35 * Math.sin(time / 500) : 0);
+    this.zzz.setY(ROBOT.headTop + 30 - (standby ? 6 * Math.sin(time / 700) : 0));
 
     // HUD
     for (const k of STATS) this.shown[k] += (this.state[k] - this.shown[k]) * 0.12;
@@ -551,6 +675,7 @@ export class GameScene extends Phaser.Scene {
 
     // message line
     if (time > this.msg.until) { this.setIdleMessage(); }
+    if (standby && time > this.msg.until) this.msgText.setText(t('standbyHint'));
     if (this.captionUntil && time > this.captionUntil) { this.hideCaption(); this.captionUntil = 0; }
     // mood lines, at most once a second, and only after the greeting (or if salut is off)
     if (this.voiceMem.greeted && time - (this.lastVoiceTick || 0) > 1000) {
@@ -559,7 +684,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // sleeping veil
-    this.veilTarget = this.state.sleeping ? 0.5 : 0;
+    this.veilTarget = standby ? 0.62 : this.state.sleeping ? 0.5 : 0;
     this.sleepVeil.setAlpha(this.sleepVeil.alpha + (this.veilTarget - this.sleepVeil.alpha) * 0.08);
   }
 

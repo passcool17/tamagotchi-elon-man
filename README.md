@@ -1,13 +1,21 @@
-# Tamagotchi Elon Man 2.2
+# Tamagotchi Elon Man 2.3
 
 Un petit jeu web où tu prends soin d'**Elon Man**, le robot de bureau du projet
 [elon-man](https://github.com/passcool17/elon-man) (MIT). Version web seulement, **aucun matériel requis**.
 Pensé d'abord pour téléphone (portrait, Samsung S20 FE), interface en français québécois.
 
-**Jouer (v2.2) :** https://passcool17.github.io/tamagotchi-elon-man/
+**Jouer (v2.3) :** https://passcool17.github.io/tamagotchi-elon-man/
 **Prototype v1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v1/ (dépôt `passcool17/tamagotchi-elon-man-v1`)  
 **Prototype v2.0.1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2/ (dépôt `passcool17/tamagotchi-elon-man-v2`)  
-**Prototype v2.1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2-1/ (dépôt `passcool17/tamagotchi-elon-man-v2-1`)
+**Prototype v2.1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2-1/ (dépôt `passcool17/tamagotchi-elon-man-v2-1`)  
+**Prototype v2.2 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2-2/ (dépôt `passcool17/tamagotchi-elon-man-v2-2`)
+
+## Quoi de neuf en 2.3
+- **Veille par présence (simulation).** Le vrai plan : radar LD2410C (sortie OUT) → ESP32-S3 ; sans présence pendant N secondes, les 3 écrans OLED se ferment et s'éteignent ; à l'arrivée, l'ESP32-S3 réveille le mini PC en clavier USB HID. Ici, tout est simulé avec **un bouton** : « Je sors de la pièce » lance le compte à rebours, et après le délai (60 s par défaut, touche la pastille RADAR pour changer : 15 s, 30 s, 60 s, 3 min, 10 min) Elon s'endort : yeux fermés, écrans atténués, voile sombre, aucune voix, boutons de soins désactivés. Le bouton devient « J'entre dans la pièce » (= déclencheur du radar) : animation de réveil + voix « salut ».
+- **Ligne d'état du radar** : « RADAR : présence / personne », avec le compte à rebours (« dodo dans 42 s »). Le délai est mémorisé (préférence `presence.timeoutMs`). L'état de veille n'est pas sauvegardé, et les stats continuent de baisser pendant la veille (la veille d'écran n'est pas le sommeil du jeu).
+- **Haut-parleur dans le corps** (MAX98357A + haut-parleur 3 W) : grille percée dessinée sur le corps, sous les chevrons, et pas dans la tête. Quand une voix ou une réplique joue, la grille s'allume (trous, anneaux) : la voix sort « du corps ». **Position inventée** : le CAD print-v2 n'a pas encore de grille ni de logement de haut-parleur.
+- Nouveaux textes dans `src/strings.js` (anglais d'abord, puis français, mêmes clés). `?lang=en` met ces nouveaux textes en anglais. Le reste du jeu reste en français.
+- Cache du service worker `tem-2.3`.
 
 ## Quoi de neuf en 2.2
 - Le robot est dessiné **à l'échelle du robot final print-v2** (`hardware/print-v2`, `dimensions.md`) : 338,6 mm de haut, tête 130 mm
@@ -59,13 +67,26 @@ src/faceplate.js         PLAQUE PURE : découpes yeux/bouche en mm (= docs/cutou
 src/servo.js             TÊTE PURE : modèle servo pan/hochement/roulis, mixage des tiges, gestes
 src/brain/demo.js        CERVEAU DÉMO PUR : réponses scriptées (québécois)
 src/brain/gateway.js     passerelle PC : fetch + délai + validation + retour démo
-src/storage.js           localStorage (clés v2 + migration v1)
+src/presence.js          PRÉSENCE PURE (v2.3) : radar simulé, compte à rebours, veille ; sans DOM ni Phaser, pensée pour être portée sur l'ESP32
+src/strings.js           textes v2.3 en anglais + français (mêmes clés)
+src/storage.js           localStorage (clés v2 + migration v1 + délai de veille)
 src/audio.js, voice.js   musique en boucle, bips, 14 voix (inchangés)
-src/ui/robot.js          robot d'après elonman.scad + plaque percée + joug en U
+src/ui/robot.js          robot d'après elonman.scad + plaque percée + joug en U + grille du haut-parleur (corps)
 src/ui/chat.js           panneau « Parler » (DOM, animé avec Motion)
 src/scenes/GameScene.js  colle tout dans Phaser
 tests/                   node --test
 ```
+
+## Présence et haut-parleur -> vrai robot (v2.3)
+| Simulation web | Vrai robot (prévu) |
+|---|---|
+| `radarOut(p, level, now)` | `digitalRead(RADAR_OUT_PIN)` (LD2410C OUT) dans la boucle de l'ESP32-S3 |
+| `step(p, now)` | tick de la boucle : après `timeoutMs` sans présence → événement `sleep` |
+| événement `sleep` | yeux fermés puis écrans OLED éteints, aucun son |
+| événement `wake` | animation de réveil, voix « salut », et l'ESP32-S3 envoie le réveil USB HID au mini PC |
+| haut-parleur dessiné dans le corps | MAX98357A (I2S) + haut-parleur 3 W, grille dans le corps (à ajouter au CAD) |
+
+`src/presence.js` est pur : pas d'horloge interne, le temps est passé en paramètre, les états ne sont jamais modifiés. La logique se porte donc ligne à ligne en C++.
 
 ## Écrans OLED -> vrai robot (ESP32-S3, 3 x SSD1306)
 

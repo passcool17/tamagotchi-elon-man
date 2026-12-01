@@ -87,3 +87,15 @@ test('v1 prefs migrate and get a demo brain by default', () => {
   st.setItem(PREFS_KEY, JSON.stringify({ brain: { mode: 'weird', url: 5 } }));
   assert.deepEqual(loadPrefs(st).brain, { mode: 'demo', url: '' });
 });
+
+test('v2.3 prefs: presence delay defaults to 60 s, is clamped, and old prefs without it still load', async () => {
+  const { loadPrefs, savePrefs, PREFS_KEY } = await import('../src/storage.js');
+  const mem = new Map(); const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  assert.equal(loadPrefs(st).presence.timeoutMs, 60_000);
+  mem.set(PREFS_KEY, JSON.stringify({ muted: true, voice: true, brain: { mode: 'demo', url: '' } }));
+  assert.equal(loadPrefs(st).presence.timeoutMs, 60_000); assert.equal(loadPrefs(st).muted, true);
+  savePrefs(st, { ...loadPrefs(st), presence: { timeoutMs: 15_000 } });
+  assert.equal(loadPrefs(st).presence.timeoutMs, 15_000);
+  mem.set(PREFS_KEY, JSON.stringify({ presence: { timeoutMs: 1 } }));
+  assert.equal(loadPrefs(st).presence.timeoutMs, 5_000);
+});

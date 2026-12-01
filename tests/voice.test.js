@@ -138,3 +138,14 @@ test('force skips cooldowns (used by the QA hook)', () => {
 test('every declared event name is documented', () => {
   for (const e of VOICE_EVENTS) assert.ok(typeof e === 'string');
 });
+
+test('v2.3 radar event greets with salut even after the session greeting, and still honours mute and voice off', () => {
+  let r = ask({ event: 'open' });
+  assert.equal(r.id, 'salut');
+  const again = consider({ now: T0 + 2500, event: 'radar', state: happy(), mem: r.mem, muted: false, voice: true, durationMs: 1000 });
+  assert.equal(again.id, 'salut');
+  assert.equal(consider({ now: T0 + 2500, event: 'radar', state: happy(), mem: r.mem, muted: true, voice: true }).id, null);
+  assert.equal(consider({ now: T0 + 2500, event: 'radar', state: happy(), mem: r.mem, muted: false, voice: false }).id, null);
+  // a normal 'open' is still limited to once
+  assert.equal(consider({ now: T0 + 99_000, event: 'open', state: happy(), mem: again.mem, muted: false, voice: true }).id, null);
+});
