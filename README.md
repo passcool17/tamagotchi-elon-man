@@ -1,14 +1,18 @@
-# Tamagotchi Elon Man 2.3
+# Tamagotchi Elon Man 2.3.1
 
 Un petit jeu web où tu prends soin d'**Elon Man**, le robot de bureau du projet
 [elon-man](https://github.com/passcool17/elon-man) (MIT). Version web seulement, **aucun matériel requis**.
 Pensé d'abord pour téléphone (portrait, Samsung S20 FE), interface en français québécois.
 
-**Jouer (v2.3) :** https://passcool17.github.io/tamagotchi-elon-man/
+**Jouer (v2.3.1) :** https://passcool17.github.io/tamagotchi-elon-man/
 **Prototype v1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v1/ (dépôt `passcool17/tamagotchi-elon-man-v1`)  
 **Prototype v2.0.1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2/ (dépôt `passcool17/tamagotchi-elon-man-v2`)  
 **Prototype v2.1 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2-1/ (dépôt `passcool17/tamagotchi-elon-man-v2-1`)  
 **Prototype v2.2 figé :** https://passcool17.github.io/tamagotchi-elon-man-v2-2/ (dépôt `passcool17/tamagotchi-elon-man-v2-2`)
+
+## Quoi de neuf en 2.3.1
+- Le grand V orange (les 2 chevrons du ventre) est retiré. La grille du haut-parleur (MAX98357A + 3 W, 46 mm) est maintenant à sa place, au centre de l'ancien V, à 100 mm du bas du corps. Elle pulse toujours quand Elon parle. Le CAD print-v2 n'a pas encore cette grille : la coque imprimée suivra plus tard.
+- Cache du service worker `tem-2.3.1`.
 
 ## Quoi de neuf en 2.3
 - **Veille par présence (simulation).** Le vrai plan : radar LD2410C (sortie OUT) → ESP32-S3 ; sans présence pendant N secondes, les 3 écrans OLED se ferment et s'éteignent ; à l'arrivée, l'ESP32-S3 réveille le mini PC en clavier USB HID. Ici, tout est simulé avec **un bouton** : « Je sors de la pièce » lance le compte à rebours, et après le délai (60 s par défaut, touche la pastille RADAR pour changer : 15 s, 30 s, 60 s, 3 min, 10 min) Elon s'endort : yeux fermés, écrans atténués, voile sombre, aucune voix, boutons de soins désactivés. Le bouton devient « J'entre dans la pièce » (= déclencheur du radar) : animation de réveil + voix « salut ».
@@ -71,7 +75,7 @@ src/presence.js          PRÉSENCE PURE (v2.3) : radar simulé, compte à rebour
 src/strings.js           textes v2.3 en anglais + français (mêmes clés)
 src/storage.js           localStorage (clés v2 + migration v1 + délai de veille)
 src/audio.js, voice.js   musique en boucle, bips, 14 voix (inchangés)
-src/ui/robot.js          robot d'après elonman.scad + plaque percée + joug en U + grille du haut-parleur (corps)
+src/ui/robot.js          robot d'après elonman.scad + plaque percée + joug en U + grille du haut-parleur à la place du V (corps)
 src/ui/chat.js           panneau « Parler » (DOM, animé avec Motion)
 src/scenes/GameScene.js  colle tout dans Phaser
 tests/                   node --test
@@ -84,7 +88,7 @@ tests/                   node --test
 | `step(p, now)` | tick de la boucle : après `timeoutMs` sans présence → événement `sleep` |
 | événement `sleep` | yeux fermés puis écrans OLED éteints, aucun son |
 | événement `wake` | animation de réveil, voix « salut », et l'ESP32-S3 envoie le réveil USB HID au mini PC |
-| haut-parleur dessiné dans le corps | MAX98357A (I2S) + haut-parleur 3 W, grille dans le corps (à ajouter au CAD) |
+| haut-parleur dessiné dans le corps, à la place du V | MAX98357A (I2S) + haut-parleur 3 W, grille à la place des chevrons (à ajouter au CAD) |
 
 `src/presence.js` est pur : pas d'horloge interne, le temps est passé en paramètre, les états ne sont jamais modifiés. La logique se porte donc ligne à ligne en C++.
 

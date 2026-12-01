@@ -1,6 +1,7 @@
 // robot.js — v2.2 flat 2D Elon Man drawn TO SCALE from the FINAL print-v2 robot
 // (hardware/print-v2/scripts/elonman_v2.py + renders/comparaison/dimensions.md, Pascal's pick 26 nov. 07:26):
-//   base 150 × 110 × 36 (black PETG, side vents) · body 120 → 100 × 80 × 180, r = 10 (red PLA, 2 orange chevrons)
+//   base 150 × 110 × 36 (black PETG, side vents) · body 120 → 100 × 80 × 180, r = 10 (red PLA;
+//   v2.3.1: speaker grille sits where the 2 orange print-v2 chevrons were)
 //   neck: black hub + Ø80 deck + column, 2 blue SG90 · head 130 × 104 × 112 ellipsoid cut 26 mm under its
 //   centre (82 mm visible, red PLA) · elliptical gray PETG face plate 105.5 × 68.85 with a flat chin
 //   · 3 OLED 128×64 behind the cutouts (faceplate.js) · overall height 338.6 mm.
@@ -19,9 +20,10 @@ export const DIMS = {
   plate: { w: PLATE.w, h: PLATE.h, rim: 2.5 },
   hub: { d: 40, h: 6 }, deck: { d: 80, h: 5, z: 228 }, column: { d: 16 },
   sg90: { w: 12.4, h: 22.8, x: 21 },
+  // print-v2 marks; no longer drawn (v2.3.1). Kept so the grille can sit on the former V cluster.
   chevrons: { w: 70, th: 9, drop: 22, at: [0.72, 0.56] },
-  // v2.3: planned speaker (MAX98357A + 3 W) in the BODY, below the chevrons. Not in the print-v2 CAD yet.
-  speaker: { d: 46, zFromBodyBottom: 40 },
+  // v2.3.1: planned speaker (MAX98357A + 3 W) in the BODY, in place of the V. Diameter still invented (not in the CAD).
+  speaker: { d: 46, zFromBodyBottom: 100 },
 };
 export const heightMM = () => DIMS.headCentreZ + DIMS.head.h / 2;       // 338.6
 export const headBottomZ = () => DIMS.headCentreZ - DIMS.head.cut;       // 256.6
@@ -90,7 +92,7 @@ export function buildRobotTextures(scene) {
   const R = ROBOT, D = DIMS, Q = 2;      // textures drawn at 2× for crisp edges on the S20
   const add = (key, c) => { if (scene.textures.exists(key)) scene.textures.remove(key); scene.textures.addCanvas(key, c); };
 
-  // ---- body: tapered rounded prism, side-lit gradient, orange inlaid chevrons ----
+  // ---- body: tapered rounded prism, side-lit gradient, speaker grille in place of the V (v2.3.1) ----
   {
     const H = R.bodyH * Q, wt = R.bodyWTop * Q, wb = R.bodyWBottom * Q, rad = R.bodyR * Q;
     const W = wt + 40 * Q, ox = 20 * Q, mid = W / 2, cv = canvas(W, H + 10 * Q), ctx = cv.getContext('2d');
@@ -110,19 +112,7 @@ export function buildRobotTextures(scene) {
     ctx.fillStyle = 'rgba(255,220,210,0.18)'; ctx.fillRect(xl0, 0, W, 3 * Q);
     // neck hole Ø30 on the lid
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.ellipse(mid, 2 * Q, 15 * MM * Q, 3 * Q, 0, 0, Math.PI * 2); ctx.fill();
-    const chev = (cy, fill, dy = 0) => {
-      const w = D.chevrons.w * MM * Q, th = D.chevrons.th * MM * Q, drop = D.chevrons.drop * MM * Q;
-      ctx.fillStyle = fill; ctx.beginPath();
-      ctx.moveTo(mid - w / 2, cy + dy); ctx.lineTo(mid, cy + drop + dy); ctx.lineTo(mid + w / 2, cy + dy);
-      ctx.lineTo(mid + w / 2, cy + th + dy); ctx.lineTo(mid, cy + drop + th + dy); ctx.lineTo(mid - w / 2, cy + th + dy);
-      ctx.closePath(); ctx.fill();
-    };
-    for (const at of D.chevrons.at) {
-      const cy = H - at * H;
-      chev(cy, 'rgba(80,10,6,0.45)', 1.5 * Q);   // 1.2 mm channel shadow
-      chev(cy, C.orange);
-    }
-    // speaker grille (v2.3): recessed disc with concentric rings of holes, below the chevrons
+    // speaker grille (v2.3.1): recessed disc with concentric rings of holes, centred on the former orange V
     {
       const gy = H - D.speaker.zFromBodyBottom * MM * Q, gr = (D.speaker.d / 2) * MM * Q;
       const rg = ctx.createRadialGradient(mid, gy - gr * 0.3, gr * 0.1, mid, gy, gr * 1.15);
