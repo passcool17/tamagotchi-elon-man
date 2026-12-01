@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DIMS, heightMM, headBottomZ, ROBOT } from '../src/ui/robot.js';
+import { DIMS, heightMM, headBottomZ, ROBOT, grilleSlots } from '../src/ui/robot.js';
 
 test('v2.2 robot is drawn to the print-v2 dimensions (338.6 mm tall, head 130 mm wide)', () => {
   assert.ok(Math.abs(heightMM() - 338.6) < 0.01);
@@ -18,12 +18,21 @@ test('one scale for every part, and the whole robot fits between the HUD and the
   assert.ok(ROBOT.floor < 1240, 'above the buttons');
 });
 
-test('v2.3.1 speaker grille sits where the orange V was, not low on the belly', () => {
-  const midAt = (DIMS.chevrons.at[0] + DIMS.chevrons.at[1]) / 2;
-  const vCentre = midAt * DIMS.body.h - DIMS.chevrons.drop / 2 - DIMS.chevrons.th / 2;
-  assert.ok(Math.abs(DIMS.speaker.zFromBodyBottom - vCentre) < 1, `grille at ${DIMS.speaker.zFromBodyBottom}, V centre ${vCentre}`);
-  assert.ok(DIMS.speaker.zFromBodyBottom > 80, 'not the old 40 mm pocket under the V');
-  const speakerZ = DIMS.base.h + DIMS.speaker.zFromBodyBottom;
+test('v2.3.2 speaker grille matches print-v3 P01: 44×27 mm, 11 slots, world z 145', () => {
+  const s = DIMS.speaker;
+  assert.equal(s.w, 44); assert.equal(s.h, 27);
+  assert.equal(s.slotW, 2); assert.equal(s.pitch, 3.6);
+  assert.equal(s.zWorld, 145);
+  assert.equal(s.zFromBodyBottom, s.zWorld - DIMS.base.h); // 109, RECESS 0
+  const slots = grilleSlots();
+  assert.equal(slots.length, s.slots);
+  assert.equal(s.slots, 11);
+  assert.equal(slots[5].x, 0);
+  assert.ok(Math.abs(slots[5].h - 13.5) < 1e-9);
+  assert.equal(slots[0].x, -18);
+  assert.equal(slots[10].x, 18);
+  const speakerZ = DIMS.base.h + s.zFromBodyBottom;
   assert.ok(Math.abs(ROBOT.speakerY - (ROBOT.floor - speakerZ * ROBOT.mm)) < 1e-9);
-  assert.equal(DIMS.speaker.d, 46);
+  assert.ok(Math.abs(ROBOT.speakerW / ROBOT.mm - 44) < 1e-9);
+  assert.ok(Math.abs(ROBOT.speakerH / ROBOT.mm - 27) < 1e-9);
 });

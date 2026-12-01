@@ -1,7 +1,7 @@
 // robot.js — v2.2 flat 2D Elon Man drawn TO SCALE from the FINAL print-v2 robot
 // (hardware/print-v2/scripts/elonman_v2.py + renders/comparaison/dimensions.md, Pascal's pick 26 nov. 07:26):
 //   base 150 × 110 × 36 (black PETG, side vents) · body 120 → 100 × 80 × 180, r = 10 (red PLA;
-//   v2.3.1: speaker grille sits where the 2 orange print-v2 chevrons were)
+//   v2.3.2: speaker grille is the print-v3 P01 11-slot 44×27 mm ellipse, where the V was)
 //   neck: black hub + Ø80 deck + column, 2 blue SG90 · head 130 × 104 × 112 ellipsoid cut 26 mm under its
 //   centre (82 mm visible, red PLA) · elliptical gray PETG face plate 105.5 × 68.85 with a flat chin
 //   · 3 OLED 128×64 behind the cutouts (faceplate.js) · overall height 338.6 mm.
@@ -20,16 +20,29 @@ export const DIMS = {
   plate: { w: PLATE.w, h: PLATE.h, rim: 2.5 },
   hub: { d: 40, h: 6 }, deck: { d: 80, h: 5, z: 228 }, column: { d: 16 },
   sg90: { w: 12.4, h: 22.8, x: 21 },
-  // print-v2 marks; no longer drawn (v2.3.1). Kept so the grille can sit on the former V cluster.
+  // print-v2 marks; no longer drawn (v2.3.1).
   chevrons: { w: 70, th: 9, drop: 22, at: [0.72, 0.56] },
-  // v2.3.1: planned speaker (MAX98357A + 3 W) in the BODY, in place of the V. Diameter still invented (not in the CAD).
-  speaker: { d: 46, zFromBodyBottom: 100 },
+  // v2.3.2 = print-v3 P01 (elonman_v3.py): 11 vertical slots, 2.0 mm at pitch 3.6, in a 44×27 ellipse
+  // centred at world z 145 (109 mm above the body bottom; base.h 36, RECESS 0). HP XINGQUAN 7030 behind.
+  speaker: { w: 44, h: 27, slotW: 2.0, pitch: 3.6, slots: 11, zWorld: 145, zFromBodyBottom: 109 },
 };
 export const heightMM = () => DIMS.headCentreZ + DIMS.head.h / 2;       // 338.6
 export const headBottomZ = () => DIMS.headCentreZ - DIMS.head.cut;       // 256.6
 
-// grille holes: [radius as a fraction of the grille radius, count]; 0 = centre hole
-export const GRILLE_RINGS = [[0, 1], [0.3, 6], [0.58, 12], [0.84, 18]];
+// Same formula as elonman_v3.grille_cs(): 11 pointed slots (45° tips) clipped by the 44×27 ellipse.
+// Each entry is { x, h, w } in mm, relative to the grille centre, z up.
+export function grilleSlots(spk = DIMS.speaker) {
+  const a = spk.w / 2, b = spk.h / 2, n = Math.trunc((a - 1) / spk.pitch), out = [];
+  for (let i = -n; i <= n; i++) {
+    const x = i * spk.pitch;
+    const h = b * Math.sqrt(Math.max(0, 1 - (x / a) ** 2));
+    if (h < 3) continue;
+    out.push({ x, h, w: spk.slotW });
+  }
+  return out;
+}
+// PassCool C2 Via teal (logo monogramme-couleur.svg). Used only for the talking glow, not on the printed PLA.
+export const C2 = { teal: 0x14c9a8, deep: 0x0e9a82, mint: 0xb8ffe8 };
 
 const MM = 2.15;          // 1 mm → 2.15 game px: 338.6 mm fits between the HUD and the buttons
 const FLOOR = 1150;       // desk line (game px)
@@ -49,7 +62,7 @@ function layout() {
     bodyTop, bodyH: D.body.h * mm, bodyWTop: D.body.wTop * mm, bodyWBottom: D.body.wBottom * mm, bodyR: D.body.r * mm,
     baseY: Y(D.base.h / 2), baseW: D.base.w * mm, baseH: D.base.h * mm, baseR: D.base.r * mm,
     deckY: Y(D.deck.z + D.deck.h / 2),
-    speakerY: Y(D.base.h + D.speaker.zFromBodyBottom), speakerR: (D.speaker.d / 2) * mm,
+    speakerY: Y(D.base.h + D.speaker.zFromBodyBottom), speakerW: D.speaker.w * mm, speakerH: D.speaker.h * mm,
     grid: 2,
   };
 }
@@ -92,7 +105,7 @@ export function buildRobotTextures(scene) {
   const R = ROBOT, D = DIMS, Q = 2;      // textures drawn at 2× for crisp edges on the S20
   const add = (key, c) => { if (scene.textures.exists(key)) scene.textures.remove(key); scene.textures.addCanvas(key, c); };
 
-  // ---- body: tapered rounded prism, side-lit gradient, speaker grille in place of the V (v2.3.1) ----
+  // ---- body: tapered rounded prism, side-lit gradient, print-v3 P01 speaker grille (v2.3.2) ----
   {
     const H = R.bodyH * Q, wt = R.bodyWTop * Q, wb = R.bodyWBottom * Q, rad = R.bodyR * Q;
     const W = wt + 40 * Q, ox = 20 * Q, mid = W / 2, cv = canvas(W, H + 10 * Q), ctx = cv.getContext('2d');
@@ -112,20 +125,41 @@ export function buildRobotTextures(scene) {
     ctx.fillStyle = 'rgba(255,220,210,0.18)'; ctx.fillRect(xl0, 0, W, 3 * Q);
     // neck hole Ø30 on the lid
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.ellipse(mid, 2 * Q, 15 * MM * Q, 3 * Q, 0, 0, Math.PI * 2); ctx.fill();
-    // speaker grille (v2.3.1): recessed disc with concentric rings of holes, centred on the former orange V
+    // speaker grille (v2.3.2): print-v3 P01 — 11 vertical slots cut through the red wall, 44×27 mm ellipse
     {
-      const gy = H - D.speaker.zFromBodyBottom * MM * Q, gr = (D.speaker.d / 2) * MM * Q;
-      const rg = ctx.createRadialGradient(mid, gy - gr * 0.3, gr * 0.1, mid, gy, gr * 1.15);
-      rg.addColorStop(0, '#2a2c31'); rg.addColorStop(1, '#0b0c0e');
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(mid, gy + 2 * Q, gr + 3 * Q, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,200,190,0.20)'; ctx.beginPath(); ctx.arc(mid, gy - 1 * Q, gr + 3.5 * Q, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(mid, gy, gr + 2 * Q, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#050607';
-      for (const [rr, n] of GRILLE_RINGS) {
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + (rr % 2) * 0.2;
-          ctx.beginPath(); ctx.arc(mid + Math.cos(a) * rr * gr, gy + Math.sin(a) * rr * gr, 1.15 * MM * Q, 0, Math.PI * 2); ctx.fill();
-        }
+      const gy = H - D.speaker.zFromBodyBottom * MM * Q, k = MM * Q;
+      const aw = (D.speaker.w / 2) * k, bh = (D.speaker.h / 2) * k, rim = 1.4 * k;
+      // bevel is a thin RING only: the bars and the ellipse cheeks stay red PLA, like P01
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(mid, gy, aw + rim, bh + rim, 0, 0, Math.PI * 2);
+      ctx.ellipse(mid, gy, aw, bh, 0, 0, Math.PI * 2);
+      ctx.clip('evenodd');
+      const lip = ctx.createLinearGradient(mid, gy - bh - rim, mid, gy + bh + rim);
+      lip.addColorStop(0, 'rgba(0,0,0,0.28)'); lip.addColorStop(0.5, 'rgba(0,0,0,0.06)'); lip.addColorStop(1, 'rgba(255,215,205,0.22)');
+      ctx.fillStyle = lip;
+      ctx.beginPath(); ctx.ellipse(mid, gy, aw + rim, bh + rim, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      const slotPath = (s) => {
+        const hw = s.w / 2, pts = [
+          [s.x - hw, -s.h + hw], [s.x, -s.h], [s.x + hw, -s.h + hw],
+          [s.x + hw,  s.h - hw], [s.x,  s.h], [s.x - hw,  s.h - hw],
+        ];
+        ctx.beginPath();
+        pts.forEach(([px, pz], i) => { const X = mid + px * k, Y = gy - pz * k; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+        ctx.closePath();
+      };
+      for (const s of grilleSlots()) {
+        slotPath(s);
+        const sg = ctx.createLinearGradient(mid + (s.x - s.w / 2) * k, gy, mid + (s.x + s.w / 2) * k, gy);
+        sg.addColorStop(0, '#221414'); sg.addColorStop(0.45, '#080606'); sg.addColorStop(1, '#050304');
+        ctx.fillStyle = sg; ctx.fill();
+        ctx.save();
+        slotPath(s); ctx.clip();
+        ctx.fillStyle = 'rgba(255,200,190,0.16)';
+        ctx.fillRect(mid + (s.x - s.w / 2) * k, gy - s.h * k, 0.35 * k, 2 * s.h * k);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(mid + (s.x + s.w / 2) * k - 0.35 * k, gy - s.h * k, 0.35 * k, 2 * s.h * k);
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -224,26 +258,33 @@ export function createRobot(scene, oled) {
     scene.textures.get('rb-face').refresh();
   };
 
-  // Speaker pulse: `level` 0..1 while a voice line or a reply plays (0 = silent: the grille just sits there).
-  // Holes light up cyan from the centre outwards and three soft rings travel out of the grille.
+  // Speaker pulse: `level` 0..1 while a voice line or a reply plays (0 = silent: the P01 grille just sits there).
+  // C2 Via teal glows through the 11 slots, centre first, and two soft ellipses travel out of the frame.
   robot.drawSpeaker = (level, time) => {
     speaker.clear();
     if (level <= 0.01) return;
-    const gr = R.speakerR, y = R.speakerY;
-    speaker.fillStyle(0x62d6ff, 0.10 + 0.14 * level); speaker.fillCircle(cx, y, gr * (1.05 + 0.1 * level));
-    for (const [rr, n] of GRILLE_RINGS) {
-      const lit = Math.max(0, Math.min(1, level * 1.6 - rr * 0.9 + 0.25 * Math.sin(time / 90 + rr * 6)));
-      if (lit < 0.05) continue;
-      speaker.fillStyle(0x9fe8ff, 0.25 + 0.65 * lit);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + (rr * 10 % 2) * 0.2;
-        speaker.fillCircle(cx + Math.cos(a) * rr * gr, y + Math.sin(a) * rr * gr, 1.25 * mm);
-      }
+    const y = R.speakerY, aw = R.speakerW, bh = R.speakerH;
+    // light lives in the slots, not in a filled plaque; rings stay tight and quiet
+    speaker.fillStyle(C2.deep, 0.04 + 0.05 * level);
+    speaker.fillEllipse(cx, y, aw * 1.02, bh * 1.04);
+    for (let k = 0; k < 2; k++) {
+      const ph = ((time / 1200) + k / 2) % 1;
+      speaker.lineStyle(1.5, C2.teal, (1 - ph) * 0.28 * level);
+      speaker.strokeEllipse(cx, y, aw * (1.08 + ph * 0.40), bh * (1.08 + ph * 0.40));
     }
-    for (let k = 0; k < 3; k++) {
-      const ph = ((time / 900) + k / 3) % 1;
-      speaker.lineStyle(3, 0x62d6ff, (1 - ph) * 0.45 * level);
-      speaker.strokeCircle(cx, y, gr * (1.1 + ph * 0.9));
+    for (const s of grilleSlots()) {
+      const dist = Math.abs(s.x) / 18;
+      const lit = Math.max(0, Math.min(1, level * 1.45 - dist * 0.75 + 0.22 * Math.sin(time / 85 + dist * 5)));
+      if (lit < 0.04) continue;
+      const hw = s.w / 2, pts = [
+        [s.x - hw, -s.h + hw], [s.x, -s.h], [s.x + hw, -s.h + hw],
+        [s.x + hw,  s.h - hw], [s.x,  s.h], [s.x - hw,  s.h - hw],
+      ];
+      speaker.fillStyle(lit > 0.7 ? C2.mint : C2.teal, 0.20 + 0.62 * lit);
+      speaker.beginPath();
+      pts.forEach(([px, pz], i) => { const X = cx + px * mm, Y = y - pz * mm; i ? speaker.lineTo(X, Y) : speaker.moveTo(X, Y); });
+      speaker.closePath();
+      speaker.fillPath();
     }
   };
 

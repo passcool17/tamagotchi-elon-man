@@ -1,4 +1,4 @@
-# GAME.md — Tamagotchi Elon Man 2.3.1
+# GAME.md — Tamagotchi Elon Man 2.3.2
 
 ## Concept
 Un animal virtuel façon Tamagotchi, mais c'est Elon Man, le petit robot de bureau.
@@ -104,8 +104,8 @@ Simulation du plan réel : radar LD2410C → ESP32-S3 → réveil du mini PC en 
 - Indépendant de `state.sleeping` (le sommeil du jeu). La veille n'est pas sauvegardée, seul le délai l'est.
 - Hooks de test : `__tem.presence()`, `leaveRoom()`, `enterRoom()`, `setDelay(ms)`, `standby()`, `dim()`, `speakerLevel()`.
 
-## Haut-parleur du corps (v2.3.1, `src/ui/robot.js`)
-Grille ronde de 46 mm (anneaux de trous 1 + 6 + 12 + 18) sur le corps, **à la place du grand V orange** (centre de l'ancien groupe de chevrons, 100 mm du bas du corps ; les chevrons ne sont plus dessinés). Matériel prévu : MAX98357A + haut-parleur 3 W. **Pas dans le CAD print-v2 : diamètre inventé ; la place suit le V d'origine. La coque imprimée suivra plus tard.** Animation : pendant une voix ou une réplique, les trous s'allument du centre vers l'extérieur et trois anneaux sortent de la grille. Les répliques du cerveau n'ont toujours pas de voix enregistrée : la grille pulse pendant la bulle, comme la bouche.
+## Haut-parleur du corps (v2.3.2, `src/ui/robot.js`)
+Grille **print-v3 P01** : 11 fentes verticales de 2,0 mm au pas de 3,6, dans une ellipse de 44 × 27 mm, centrée à z 145 (monde) = 109 mm du bas du corps, à la place de l'ancien V. Cotes tirées de `elonman_v3.py` (`GRILLE_A/B` 22/13,5, `G_W` 2,0, `G_P` 3,6, `SPK_Z` 145). Les bouts sont en pointe 45° (comme le CAD, pour l'impression sans pont). Un léger chanfrein autour de l'ellipse est une stylisation 2D : sur la vraie P01, les fentes sont découpées à fleur dans la paroi rouge, sans cadre séparé. Matériel : MAX98357A + HP XINGQUAN 7030 (membrane 38 × 27) derrière la grille. Animation (simulateur seulement) : pendant une voix ou une réplique, les fentes s'allument du centre vers les bords en sarcelle **C2 Via** (`#14C9A8`, logo PassCool), et deux anneaux elliptiques sortent du cadre. Les répliques du cerveau n'ont toujours pas de voix enregistrée : la grille pulse pendant la bulle, comme la bouche.
 
 ## Cerveau (`src/brain/`)
 - **Démo** (par défaut) : `demo.js`, règles par mots-clés en français québécois (salut, ça va, blague, faim, tourne la tête, dodo, jouer, qui es-tu,
@@ -172,7 +172,7 @@ clignement, export SSD1306 avec rotation), servos (bornes, vitesse, sans dépass
 passerelle (fetch simulé : succès, délai, erreur réseau, HTTP 500, JSON invalide, URL refusée), service worker (ne supprime jamais les caches des prototypes v1 et v2).
 
 ## Limites connues
-- v2.3 : le radar est un bouton, pas un capteur. L'écran de la veille est dessiné, pas testé sur le vrai ESP32. Le haut-parleur est inventé (pas de grille dans le CAD ; v2.3.1 : à la place du V, diamètre 46 mm toujours inventé).
+- v2.3 : le radar est un bouton, pas un capteur. L'écran de la veille est dessiné, pas testé sur le vrai ESP32. v2.3.2 : la grille suit les cotes P01 print-v3 ; le halo sarcelle et le léger chanfrein 2D n'existent pas sur la pièce imprimée.
 - v2.3 : en paysage, le jeu est une bande verticale au centre (Scale.FIT) : la ligne RADAR est très petite, à peine lisible, et les boutons sont minuscules. Pas de mise en page paysage dédiée.
 - v2.3 : la ligne RADAR est coincée entre les barres et la tête (peu de place) ; la tête penchée peut la frôler.
 - Pas de vrai test sur un S20 FE physique : vérifié en Chrome sans écran (émulation 412x915).
